@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Consulta Prazos Transportadoras</title>
+    <meta charset="UTF-8">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', sans-serif; 
+            max-width: 1000px; margin: 0 auto; padding: 20px; 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #333; margin-bottom: 10px; font-size: 2.5em; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
+        .search-box { 
+            display: flex; gap: 15px; justify-content: center; margin-bottom: 30px; 
+            flex-wrap: wrap;
+        }
+        input { 
+            flex: 1; min-width: 300px; padding: 15px 20px; font-size: 18px; 
+            border: 2px solid #ddd; border-radius: 10px; outline: none;
+        }
+        input:focus { border-color: #007bff; box-shadow: 0 0 0 3px rgba(0,123,255,0.1); }
+        button { 
+            padding: 15px 30px; font-size: 18px; background: #28a745; 
+            color: white; border: none; border-radius: 10px; cursor: pointer;
+            font-weight: bold; transition: all 0.3s;
+        }
+        button:hover { background: #218838; transform: translateY(-2px); }
+        .resultados { margin-top: 30px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #007bff; color: white; font-weight: bold; }
+        tr:hover { background: #f8f9fa; }
+        .melhor { background: #d4edda !important; border-left: 6px solid #28a745; font-weight: bold; }
+        .nao-encontrado { text-align: center; padding: 40px; color: #dc3545; font-size: 20px; background: #f8d7da; border-radius: 10px; }
+        .melhor-resumo { 
+            background: linear-gradient(90deg, #d4edda, #c3e6cb); 
+            padding: 20px; border-radius: 10px; margin-top: 20px; 
+            text-align: center; font-size: 22px; font-weight: bold; color: #155724;
+        }
+        .stats { display: flex; justify-content: space-around; margin: 20px 0; padding: 20px; background: #f8f9fa; border-radius: 10px; }
+        .stat { text-align: center; }
+        .stat-num { font-size: 2em; font-weight: bold; color: #007bff; }
+        @media (max-width: 768px) { .search-box { flex-direction: column; align-items: center; } input { min-width: 100%; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚚 Consulta Rápida de Prazos</h1>
+        <p class="subtitle">Digite qualquer cidade brasileira e compare TODAS as transportadoras instantaneamente</p>
+        
+        <div class="search-box">
+            <input type="text" id="cidadeInput" placeholder="Ex: Vila Velha, Sao Paulo, Belo Horizonte, Salvador..." autocomplete="off">
+            <button onclick="buscarPrazos()">🔍 Buscar Prazos</button>
+        </div>
+
+        <div class="stats" id="stats" style="display: none;">
+            <div class="stat"><div class="stat-num" id="totalCidades">-</div><div>Cidades</div></div>
+            <div class="stat"><div class="stat-num" id="totalTransp">-</div><div>Transportadoras</div></div>
+        </div>
+
+        <div id="resultado"></div>
+    </div>
+
+    <!-- CARREGUE SEU JSON AQUI -->
+    <script>
+        // SUBSTITUA ESTE OBJETO PELO CONTEÚDO DO dados_prazos_completos.json
+        let dadosPlanilha = {}; // <-- AQUI VAI TODO O SEU JSON
+        
+        // Carrega JSON (mude para seu arquivo online depois)
+        fetch('dados_prazos_completos.json')
+            .then(r => r.json())
+            .then(data => {
+                dadosPlanilha = data;
+                document.getElementById('totalCidades').textContent = Object.keys(data).length;
+                document.getElementById('totalTransp').textContent = new Set(Object.values(data).flatMap(c => Object.values(c).flatMap(uf => Object.keys(uf)))).size;
+                document.getElementById('stats').style.display = 'flex';
+            })
+            .catch(() => console.log('Carregue dados_prazos_completos.json manualmente'));
+        
+        function buscarPrazos() {
+            const input = document.getElementById('cidadeInput').value.trim().toUpperCase();
+            if (!input) return;
+            
+            const resultado = document.getElementById('resultado');
+            let prazosEncontrados = {};
+            let encontrou = false;
+            
+            // Busca aproximada em todas cidades
+            for (let cidade in dadosPlanilha) {
+                if (cidade.includes(input) || input.includes(cidade.split(' ')[0])) {
+                    const ufs = dadosPlanilha[cidade];
+                    Object.assign(prazosEncontrados, ...Object.values(ufs).map(uf => uf));
+                    encontrou = true;
+                    break;
+                }
+            }
+            
+            if (!encontrou || Object.keys(prazosEncontrados).length === 0) {
+                resultado.innerHTML = '<div class="nao-encontrado">❌ Cidade não encontrada. Tente: Vila Velha, Sao Paulo, Belo Horizonte...</div>';
+                return;
+            }
+            
+            // Encontra melhor prazo
+            let minPrazo = Infinity;
+            Object.values(prazosEncontrados).forEach(t => {
+                if (t.prazo && t.prazo < minPrazo) minPrazo = t.prazo;
+            });
+            
+            // Monta tabela
+            let html = `<h2>📋 Resultados para "${input}"</h2>`;
+            html += '<table><tr><th>Transportadora</th><th>Prazo</th><th>Região</th></tr>';
+            
+            Object.entries(prazosEncontrados).sort((a,b) => (a[1]?.prazo || 999) - (b[1]?.prazo || 999)).forEach(([trans, info]) => {
+                const classe = info.prazo === minPrazo ? 'melhor' : '';
+                html += `<tr class="${classe}">
+                    <td><strong>${trans}</strong></td>
+                    <td>${info.prazo || 'N/A'} dias</td>
+                    <td>${info.regio || '-'}</td>
+                </tr>`;
+            });
+            
+            html += '</table>';
+            html += `<div class="melhor-resumo">
+                🏆 Melhor: <span style="color: #155724; font-size: 1.2em;">${minPrazo} dias</span>
+            </div>`;
+            
+            resultado.innerHTML = html;
+        }
+        
+        // Enter para buscar
+        document.getElementById('cidadeInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') buscarPrazos();
+        });
+    </script>
+</body>
+</html>
